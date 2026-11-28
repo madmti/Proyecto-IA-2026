@@ -1,17 +1,40 @@
-% Presentación Final (15 minutos máximo). No es necesario presentar el
-% problema asignado. Puntos mínimos exigidos por las reglas:
-%   - Representación: variables y movimientos/operadores.
-%   - Explicación detallada del código (resaltar correcciones pedidas por las
-%     ayudantes en el Estado de Avance).
-%   - Aportes de la implementación.
-%   - Tablas y/o gráficos comparativos de los resultados.
-%   - Conclusiones.
 \documentclass[aspectratio=169, 10pt]{beamer}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage[spanish]{babel}
 \usepackage{amsmath}
+\usepackage{array}
 \usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{amssymb}
+\usepackage{pifont}
+\usepackage{tikz}
+\usetikzlibrary{decorations.pathreplacing, positioning, babel}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage[cache=true]{minted}
+\setminted{fontsize=\scriptsize, style=vs, bgcolor=gray!8, linenos=false, breaklines=true, highlightcolor=yellow!45}
+
+% Colores categóricos de la entrega anterior.
+\definecolor{serie1}{HTML}{2A78D6}
+\definecolor{serie2}{HTML}{EB6834}
+\definecolor{serie3}{HTML}{1BAF7A}
+% Filtra filas de una tabla CSV por el valor de una columna.
+\pgfplotsset{solo/.style 2 args={x filter/.append code={%
+    \edef\tempa{\thisrow{#1}}\edef\tempb{#2}%
+    \ifx\tempa\tempb\else\def\pgfmathresult{inf}\fi}}}
+
+% Pseudocódigo con líneas que se iluminan por overlay:
+% \pl<overlay>{número}{sangría en em}{texto}; \pln sin iluminación.
+\newlength{\pcw}
+\newcommand{\pcbox}[4]{{\setlength{\fboxsep}{1.5pt}\colorbox{#1}{\makebox[\pcw][l]{\strut\makebox[1em][r]{\tiny #2}\hspace{0.6em}\hspace{#3em}#4}}}}
+\newcommand<>{\pl}[3]{\alt#4{\pcbox{yellow!50}{#1}{#2}{#3}}{\pcbox{white}{#1}{#2}{#3}}\par}
+\newcommand{\pln}[3]{\pcbox{white}{#1}{#2}{#3}\par}
+\newcommand{\cmark}{\textcolor{green!50!black}{\ding{51}}}
+\newcommand{\xmark}{\textcolor{red}{\ding{55}}}
+
+\newcommand{\datos}{../2-implementacion/datos}
+\newcommand{\figs}{../2-implementacion/figuras}
 
 \usetheme{Madrid}
 \setbeamertemplate{bibliography item}[text]
@@ -28,35 +51,602 @@
   \titlepage
 \end{frame}
 
-\begin{frame}{Representación y movimientos}
-  % TODO: variables, dominio y movimientos/operadores utilizados.
+\begin{frame}{Modelo}
+  \textbf{Parámetros:} histograma $h$ de $L = 256$ niveles y número de umbrales $k \in \{2, 4, 6\}$
+
+  \vspace{0.4em}
+  \textbf{Variables de decisión:} $\mathbf{t} = (t_1, \ldots, t_k)$, los umbrales
+
+  \vspace{1.2em}
+  \centering
+  \begin{minipage}{0.7\textwidth}
+    \begin{block}{Criterio de Otsu~\cite{Otsu1979}}
+      \large
+      \[
+        \begin{aligned}
+          \max_{\mathbf{t}} \quad & f(\mathbf{t}) = \sum_{j=0}^{k} \omega_j \left(\mu_j - \mu_T\right)^2 \\[0.3em]
+          \text{s.a.} \quad & 1 \leq t_1 < t_2 < \cdots < t_k \leq 254 \\[0.2em]
+          & t_i \in \mathbb{Z}, \quad i = 1, \ldots, k
+        \end{aligned}
+      \]
+    \end{block}
+  \end{minipage}
+
+  \vspace{1.2em}
+  Espacio de búsqueda: $|S_k| = \binom{254}{k}$, \ de $3{,}2 \cdot 10^4$ ($k=2$) a $3{,}5 \cdot 10^{11}$ ($k=6$)
 \end{frame}
 
-\begin{frame}{Explicación del código}
-  % TODO: solución inicial, función de evaluación (tablas precalculadas,
-  %       \cite{Liao2001Fast}), Tabú Search.
+\begin{frame}[fragile]{Representación: entrada, tabla de Otsu y solución}
+  \begin{columns}[T]
+    \begin{column}{0.31\textwidth}
+      \begin{block}{1. Entrada}
+\begin{minted}[fontsize=\scriptsize]{cpp}
+struct Instancia { // extracto
+  int k = 0;
+  unsigned long long N = 0;
+  img::Histograma histograma{};
+};
+\end{minted}
+      \end{block}
+      \centering\footnotesize Histograma de 256 niveles y $k$, validados al leer
+    \end{column}
+    \begin{column}{0.33\textwidth}
+      \begin{block}{2. Tabla de Otsu}
+\begin{minted}[fontsize=\scriptsize]{cpp}
+struct TablaOtsu {
+  std::array<double, 256> acumP{};
+  std::array<double, 256> acumGP{};
+  double muT = 0.0;
+};
+\end{minted}
+      \end{block}
+      \centering\footnotesize Sumas acumuladas, una sola vez: $O(L)$~\cite{Liao2001Fast}
+    \end{column}
+    \begin{column}{0.30\textwidth}
+      \begin{block}{3. Solución}
+\begin{minted}[fontsize=\scriptsize]{cpp}
+std::vector<int> umbrales;
+// ordenados: t1 < ... < tk
+
+// imagen_10, k = 4:
+// {23, 52, 87, 138}
+\end{minted}
+      \end{block}
+      \centering\footnotesize Un entero = un nivel de gris
+    \end{column}
+  \end{columns}
+
+  \vspace{1.2em}
+  \centering
+  \begin{tikzpicture}[x=0.042cm, y=1cm]
+    \draw[->] (-2,0) -- (262,0);
+    \foreach \x/\l in {0/0, 255/255} { \draw (\x,-0.08) -- (\x,0.08); \node[below] at (\x,-0.08) {\tiny $\l$}; }
+    \foreach \x/\l in {80/t_j, 170/t_{j+1}} { \draw[thick, red] (\x,-0.2) -- (\x,0.2); \node[below, red] at (\x,-0.2) {\small $\l$}; }
+    \node[above] at (125,0.05) {\small $C_j$};
+    \draw[decorate, decoration={brace, amplitude=4pt, mirror}] (80,-0.6) -- (170,-0.6)
+      node[midway, below=5pt] {\small $\omega_j = \texttt{acumP}[t_{j+1}-1] - \texttt{acumP}[t_j-1]$};
+  \end{tikzpicture}
+
+  \vspace{0.3em}
 \end{frame}
 
-\begin{frame}{Correcciones del Estado de Avance}
-  % TODO: una respuesta por cada aspecto indicado por las ayudantes.
+\begin{frame}{Cómo se relacionan los componentes}
+  \centering
+  \begin{tikzpicture}[caja/.style={draw, rounded corners, align=center, font=\small, minimum height=1.1cm, text width=2.3cm, fill=blue!6}, node distance=0.5cm]
+    \node[caja] (a) {Histograma\\y $k$};
+    \node[caja, right=of a] (b) {Sumas acumuladas\\\texttt{acumP}, \texttt{acumGP}};
+    \node[caja, right=of b] (c) {Greedy:\\solución inicial};
+    \node[caja, right=of c] (d) {Tabú Search\\($T$, iteraciones)};
+    \node[caja, right=of d, text width=1.7cm] (e) {Mejor\\solución};
+    \foreach \x/\y in {a/b, b/c, c/d, d/e} \draw[->, thick] (\x) -- (\y);
+    \node[caja, below=1.1cm of c, fill=orange!10, text width=3.4cm] (f) {$f(\mathbf{t}) = \sum_j \varphi(t_j, t_{j+1})$\\evaluación $O(k)$};
+    \draw[->, thick, dashed] (b.south) |- (f.west);
+    \draw[->, thick, dashed] (f.north) -- (c.south);
+    \draw[->, thick, dashed] (f.east) -| (d.south);
+    \node[caja, below=1cm of e, fill=green!8, text width=2.6cm] (g) {Prog. dinámica:\\óptimo $f^*$ (referencia)};
+    \draw[<->, thick, dotted] (e) -- (g) node[midway, right] {\scriptsize brecha};
+  \end{tikzpicture}
 \end{frame}
 
-\begin{frame}{Aportes de la implementación}
-  % TODO: qué aporta frente al estado del arte~\cite{Hammouche2010Comparative}.
+\begin{frame}{Greedy: construcción de la solución inicial}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      {\footnotesize Pseudocódigo de \texttt{greedy()} en \texttt{algo.cpp}}\\[0.3em]
+      \setlength{\pcw}{0.95\linewidth}
+      \small
+      \pl<1>{1}{0}{$t_0 \leftarrow 0$ \hfill {\scriptsize (umbral artificial)}}
+      \pl<2-5>{2}{0}{\textbf{para} $i = 1, \ldots, k$}
+      \pl<2-5>{3}{1.2}{\textbf{para cada} $u \in [\,t_{i-1}+1,\ 254-k+i\,]$}
+      \pl<2-5>{4}{2.4}{$s(u) \leftarrow \varphi(t_{i-1}, u) + \textcolor{gray}{\varphi(u, 256)}$}
+      \pl<2-5>{5}{1.2}{$t_i \leftarrow \arg\max_u s(u)$ \hfill {\scriptsize (empates: semilla)}}
+      \pl<6>{6}{0}{\textbf{retornar} $(t_1, \ldots, t_k)$}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \centering
+      {\small \texttt{imagen\_10}, $k = 4$}\\[0.4em]
+      \begin{tikzpicture}[box/.style={draw, thick, minimum width=0.95cm, minimum height=0.6cm}]
+        \node[box] (a) {}; \node[box, right=0pt of a] (b) {};
+        \node[box, right=0pt of b] (c) {}; \node[box, right=0pt of c] (d) {};
+        \only<2->{\node at (a) {38};} \only<3->{\node at (b) {103};}
+        \only<4->{\node at (c) {147};} \only<5->{\node at (d) {179};}
+        \foreach \n/\l in {a/t_1, b/t_2, c/t_3, d/t_4} { \node[below=1pt of \n, font=\scriptsize] {$\l$}; }
+        \node[left=0.15cm of a] {$\mathbf{t} =$};
+        % óptimo, debajo del vector del Greedy (espacio reservado en todos los pasos)
+        \node[box, draw=none, below=0.55cm of a] (a2) {}; \node[box, draw=none, right=0pt of a2] (b2) {};
+        \node[box, draw=none, right=0pt of b2] (c2) {}; \node[box, draw=none, right=0pt of c2] (d2) {};
+        \only<6>{
+          \node[box] at (a2) {23}; \node[box] at (b2) {52}; \node[box] at (c2) {87}; \node[box] at (d2) {138};
+          \node[left=0.15cm of a2] {$\mathbf{t}^* =$};}
+      \end{tikzpicture}\\[0.5em]
+      \parbox[t][1.6cm]{\linewidth}{\centering\small
+        \only<1>{Parte con $t_0 = 0$ y sin umbrales}%
+        \only<2>{$i=1$: $u \in [1, 251]$ $\Rightarrow$ $t_1 = 38$\\ cierra $C_0 = [0, 38)$}%
+        \only<3>{$i=2$: $u \in [39, 252]$ $\Rightarrow$ $t_2 = 103$\\ cierra $C_1 = [38, 103)$}%
+        \only<4>{$i=3$: $u \in [104, 253]$ $\Rightarrow$ $t_3 = 147$\\ cierra $C_2 = [103, 147)$}%
+        \only<5>{$i=4$: $u \in [148, 254]$ $\Rightarrow$ $t_4 = 179$\\ el resto queda como $C_4 = [179, 256)$}%
+        \only<6>{$f = 1300{,}28$ vs.\ $f^* = 1326{,}54$ \\ (brecha 1,98\,\%)}}
+    \end{column}
+  \end{columns}
+  \vspace{0.2em}
+  \centering
+  \begin{tikzpicture}[x=0.05cm, y=1cm]
+    % resto tratado como una sola clase
+    \only<1>{\fill[gray!20] (0,0) rectangle (256,0.4); \node[font=\scriptsize] at (128,0.2) {sin umbrales};}
+    \only<2>{\fill[gray!20] (38,0) rectangle (256,0.4); \node[font=\scriptsize] at (147,0.2) {resto como una sola clase};}
+    \only<3>{\fill[gray!20] (103,0) rectangle (256,0.4); \node[font=\scriptsize] at (179.5,0.2) {resto como una clase};}
+    \only<4>{\fill[gray!20] (147,0) rectangle (256,0.4); \node[font=\scriptsize] at (201.5,0.2) {resto};}
+    \only<5>{\fill[gray!20] (179,0) rectangle (256,0.4); \node[font=\scriptsize] at (217.5,0.2) {resto};}
+    % clases cerradas
+    \only<2->{\fill[serie1!45] (0,0) rectangle (38,0.4); \node[font=\scriptsize] at (19,0.2) {$C_0$};}
+    \only<3->{\fill[serie3!45] (38,0) rectangle (103,0.4); \node[font=\scriptsize] at (70.5,0.2) {$C_1$};}
+    \only<4->{\fill[serie2!45] (103,0) rectangle (147,0.4); \node[font=\scriptsize] at (125,0.2) {$C_2$};}
+    \only<5->{\fill[yellow!60!orange!60] (147,0) rectangle (179,0.4); \node[font=\scriptsize] at (163,0.2) {$C_3$};}
+    \only<6->{\fill[purple!30] (179,0) rectangle (256,0.4); \node[font=\scriptsize] at (217.5,0.2) {$C_4$};}
+    % eje
+    \draw[->] (0,0) -- (262,0);
+    \node[below, font=\tiny] at (0,0) {0}; \node[below, font=\tiny] at (255,0) {255};
+    % umbrales elegidos
+    \only<2->{\draw[red, thick] (38,-0.1) -- (38,0.5); \node[red, below, font=\scriptsize] at (38,-0.1) {38};}
+    \only<3->{\draw[red, thick] (103,-0.1) -- (103,0.5); \node[red, below, font=\scriptsize] at (103,-0.1) {103};}
+    \only<4->{\draw[red, thick] (147,-0.1) -- (147,0.5); \node[red, below, font=\scriptsize] at (147,-0.1) {147};}
+    \only<5->{\draw[red, thick] (179,-0.1) -- (179,0.5); \node[red, below, font=\scriptsize] at (179,-0.1) {179};}
+    % rango de candidatos
+    \only<2>{\draw[decorate, decoration={brace, amplitude=3pt}] (1,0.55) -- (251,0.55) node[midway, above=3pt, font=\scriptsize] {candidatos para $t_1$};}
+    \only<3>{\draw[decorate, decoration={brace, amplitude=3pt}] (39,0.55) -- (252,0.55) node[midway, above=3pt, font=\scriptsize] {candidatos para $t_2$};}
+    \only<4>{\draw[decorate, decoration={brace, amplitude=3pt}] (104,0.55) -- (253,0.55) node[midway, above=3pt, font=\scriptsize] {candidatos para $t_3$};}
+    \only<5>{\draw[decorate, decoration={brace, amplitude=3pt}] (148,0.55) -- (254,0.55) node[midway, above=3pt, font=\scriptsize] {candidatos para $t_4$};}
+    \path (0,0.95) (0,-0.85); % alto fijo
+  \end{tikzpicture}
 \end{frame}
 
-\begin{frame}{Resultados}
-  % TODO: tablas y gráficos comparativos.
+\begin{frame}{Tabú Search: mejora con movimientos de $\pm 1$}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      {\footnotesize Pseudocódigo de \texttt{tabusearch()} en \texttt{algo.cpp}}\\[0.3em]
+      \setlength{\pcw}{0.95\linewidth}
+      \small
+      \pl<1>{1}{0}{$\mathbf{t} \leftarrow \mathbf{t}^0$ (Greedy); $\mathbf{t}^* \leftarrow \mathbf{t}$; $\mathcal{L} \leftarrow \{(i, t_i)\}$}
+      \pln{2}{0}{\textbf{repetir} un número fijo de iteraciones}
+      \pl<2>{3}{1.2}{$V \leftarrow \{(i,\ t_i \pm 1)\}$ \textbf{factibles}}
+      \pl<3>{4}{1.2}{$A \leftarrow \{(i,v) \in V : (i,v) \notin \mathcal{L} \ \lor\ f > f(\mathbf{t}^*)\}$}
+      \pl<3>{5}{1.2}{\textbf{si} $A = \emptyset$: $A \leftarrow V$}
+      \pl<4>{6}{1.2}{$(i, v) \leftarrow \arg\max_{A} f$ \hfill {\scriptsize (aunque empeore)}}
+      \pl<4>{7}{1.2}{$t_i \leftarrow v$; encolar $(i, v)$ en $\mathcal{L}$}
+      \pl<5>{8}{1.2}{\textbf{si} $f(\mathbf{t}) > f(\mathbf{t}^*)$: $\mathbf{t}^* \leftarrow \mathbf{t}$}
+      \pl<5>{9}{0}{\textbf{retornar} $\mathbf{t}^*$}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \small
+      \only<1>{%
+        \centering
+        Parte de la solución del Greedy\\[0.3em]
+        \begin{tikzpicture}[box/.style={draw, thick, minimum width=0.95cm, minimum height=0.6cm}]
+          \node[box] (a) {38}; \node[box, right=0pt of a] (b) {103};
+          \node[box, right=0pt of b] (c) {147}; \node[box, right=0pt of c] (d) {179};
+          \node[left=0.15cm of a] {$\mathbf{t}^0 =$};
+        \end{tikzpicture}\\[0.5em]
+        Lista tabú $\mathcal{L}$: cola FIFO de pares (umbral, valor)\\[0.3em]
+        \begin{tikzpicture}[q/.style={draw, minimum width=1.6cm, minimum height=0.42cm, font=\scriptsize, inner sep=1pt}]
+          \node[q] (q1) {(1, 38)};
+          \node[q, below=0pt of q1] (q2) {(2, 103)};
+          \node[q, below=0pt of q2] (q3) {(3, 147)};
+          \node[q, below=0pt of q3] (q4) {(4, 179)};
+          \node[q, dashed, minimum height=0.9cm, below=0pt of q4] (tz) {$\vdots$};
+          \draw[decorate, decoration={brace, amplitude=4pt}] (q1.north east) -- (q4.south east)
+            node[midway, right=6pt] {$k$};
+          \draw[decorate, decoration={brace, amplitude=4pt}] (tz.north east) -- (tz.south east)
+            node[midway, right=6pt] {$T$};
+          \node[left=0.2cm of q1, font=\scriptsize, align=right] {sale\\(más antiguo)};
+          \node[left=0.2cm of tz, font=\scriptsize, align=right] {entra\\(más reciente)};
+        \end{tikzpicture}}%
+      \only<2>{%
+        \textbf{Movimiento:} sumar o restar 1 a un umbral\\[0.3em]
+        {\scriptsize Ejemplo: $\mathbf{t} = (1, 52, 53, 138)$}\\[0.2em]
+        \scriptsize
+        \renewcommand{\arraystretch}{1.25}
+        \begin{tabular}{l l l}
+          \hline
+          & $+1$ & $-1$ \\
+          \hline
+          $t_1 = 1$   & 2 \cmark & 0 \xmark\ fuera de $[1, 254]$ \\
+          $t_2 = 52$  & 53 \xmark\ repite $t_3$ & 51 \cmark \\
+          $t_3 = 53$  & 54 \cmark & 52 \xmark\ repite $t_2$ \\
+          $t_4 = 138$ & 139 \cmark & 137 \cmark \\
+          \hline
+        \end{tabular}\\[0.5em]
+        \small
+        \textbf{¿Por qué es factible?} Un paso de $\pm 1$ no puede saltar sobre otro umbral, así que el orden se conserva. Solo hay dos formas de romper la factibilidad y ambas se descartan: la búsqueda nunca sale de $S_k$.\\[0.2em]
+        {\scriptsize A lo más $2k$ vecinos; cada uno cambia solo dos clases.}}%
+      \only<3>{%
+        \textbf{Tabú:} $(i, v) \in \mathcal{L}$ prohíbe volver a poner el umbral $i$ en el valor $v$\\[0.6em]
+        \textbf{Aspiración:} un vecino tabú se acepta si supera al mejor $f$ observado\\[0.6em]
+        Si todos son tabú, se elige el mejor de ellos}%
+      \only<4>{%
+        Se elige el \textbf{mejor admisible aunque empeore} $\Rightarrow$ puede salir de un óptimo local\\[0.6em]
+        Se encola el movimiento hecho; con la cola llena ($k + T$ pares) sale el más antiguo:\\[0.3em]
+        \centering
+        \begin{tikzpicture}[q/.style={draw, minimum width=1.6cm, minimum height=0.42cm, font=\scriptsize, inner sep=1pt}]
+          \node[q, text=gray] (q1) {(1, 38)};
+          \node[q, below=0pt of q1] (q2) {(2, 103)};
+          \node[q, dashed, minimum height=0.7cm, below=0pt of q2] (qd) {$\vdots$};
+          \node[q, fill=green!15, below=0pt of qd] (qn) {$(i, v)$};
+          \draw[red, thick] (q1.south west) -- (q1.north east);
+          \draw[decorate, decoration={brace, amplitude=4pt}] (q1.north east) -- (qn.south east)
+            node[midway, right=6pt] {$k + T$};
+          \node[left=0.2cm of q1, font=\scriptsize, align=right] {sale\\(más antiguo)};
+          \node[left=0.2cm of qn, font=\scriptsize, align=right] {entra\\(más reciente)};
+        \end{tikzpicture}\\[0.3em]
+        \raggedright{\scriptsize $T$ (tenencia) = memoria extra sobre los $k$ pares iniciales}}%
+      \only<5>{%
+        Devuelve la \textbf{mejor solución observada}, no la última\\[0.3em]
+        Término: número fijo de iteraciones (base: 1000)\\[0.3em]
+        Costo por iteración: $O(k(k + T))$\\[0.7em]
+        \centering
+        {\small \texttt{imagen\_10}, $k = 4$}\\[0.3em]
+        \begin{tikzpicture}[box/.style={draw, thick, minimum width=0.8cm, minimum height=0.55cm, font=\small}]
+          \node[box] (a) {38}; \node[box, right=0pt of a] (b) {103};
+          \node[box, right=0pt of b] (c) {147}; \node[box, right=0pt of c] (d) {179};
+          \node[left=0.1cm of a] {$\mathbf{t}^0 =$};
+          \node[right=0.1cm of d, font=\scriptsize, align=left] {Greedy\\ $f = 1300{,}28$\\ brecha 1,98\,\%};
+          \node[box, fill=green!15, below=0.55cm of a] (a2) {23}; \node[box, fill=green!15, right=0pt of a2] (b2) {52};
+          \node[box, fill=green!15, right=0pt of b2] (c2) {87}; \node[box, fill=green!15, right=0pt of c2] (d2) {138};
+          \node[left=0.1cm of a2] {$\mathbf{t}^* =$};
+          \node[right=0.1cm of d2, font=\scriptsize, align=left] {Tabú\\ $f = 1326{,}54 = f^*$\\ \textbf{brecha 0\,\%}};
+          \foreach \u/\v in {a/a2, b/b2, c/c2, d/d2} { \draw[->, thick, gray] (\u.south) -- (\v.north); }
+        \end{tikzpicture}}%
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Diseño experimental}
+  \renewcommand{\arraystretch}{1.5}
+  \begin{tabular}{@{} l l @{}}
+    \textbf{Instancias:} & 10 imágenes MRI~\cite{Cheng2017BrainTumor} ($256 \times 256$, 8 bits) $\times$ $k \in \{2, 4, 6\}$ $=$ \textbf{30 instancias} \\
+    \textbf{Referencia:} & óptimo global $f^*$ por programación dinámica~\cite{Fisher1958Grouping, Luessi2009Framework}, validada con backtracking \\
+    \textbf{Indicador:} & brecha $= 100\,(f^* - f) / f^*$; óptimo alcanzado si la brecha es $< 10^{-9}$\,\% \\
+  \end{tabular}
+
+  \vspace{1.4em}
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.35}
+  \begin{tabular}{l l}
+    \hline
+    \textbf{Pregunta} & \textbf{Experimento} \\
+    \hline
+    ¿Qué tan cerca del óptimo quedan? & Configuración base: $T = 10$, 1000 iteraciones \\
+    ¿Cuánto tarda cada etapa? & Tiempo de Greedy, TS y programación dinámica \\
+    ¿Cómo influyen $T$ y las iteraciones? & Grilla: 8 valores de $T$ $\times$ 6 de iteraciones = 48 config. \\
+    ¿Cómo evoluciona la búsqueda? & Traza de $f$ actual y mejor en cada iteración \\
+    \hline
+  \end{tabular}
+
+  \vspace{0.6em}
+  {\scriptsize Algoritmo determinista: una ejecución por configuración. \quad C++17, g++ \texttt{-O2}, Intel Core i5-13420H, Linux.}
+\end{frame}
+
+\begin{frame}{Resultados: configuración base ($T=10$, 1000 iteraciones)}
+  \centering
+  \small
+  \begin{tabular}{c cc cc ccc}
+    \hline
+    & \multicolumn{2}{c}{Brecha Greedy (\%)} & \multicolumn{2}{c}{Greedy + TS} & \multicolumn{3}{c}{Tiempo medio por instancia} \\
+    $k$ & media & máx. & óptimos & brecha máx. (\%) & Greedy & TS & Prog. dinámica \\
+    \hline
+    2 & 0,46 & 1,20 & 10/10 & 0,00 & 3,4\,$\mu$s & 0,18\,ms & 0,09\,ms \\
+    4 & 2,75 & 4,13 & 10/10 & 0,00 & 4,2\,$\mu$s & 0,32\,ms & 0,28\,ms \\
+    6 & 3,97 & 5,52 & 9/10 & 0,22 & 4,7\,$\mu$s & 0,50\,ms & 0,47\,ms \\
+    \hline
+  \end{tabular}
+
+  \vspace{0.8em}
+  \begin{itemize}
+    \item[]<1-> El error del Greedy crece con $k$: cada umbral se fija sin corregir los anteriores
+    \item[]<1-> TS lo corrige en \textbf{29/30} instancias; la excepción es \texttt{imagen\_10\_k6}: $f = 1340{,}06$ vs. $f^* = 1343{,}05$ (0,22\,\%)
+    \item[]<1-> La programación dinámica tarda lo mismo que TS: para 8 bits, la metaheurística no gana en tiempo
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Resultados: sensibilidad a $T$ y a las iteraciones}
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.48\textwidth, height=4.8cm, xlabel={Tenencia $T$}, ylabel={Óptimos alcanzados (de 30)},
+      ymin=24, ymax=31, xtick={0,5,10,15,20,30,40}, ytick={25,26,27,28,29,30}, grid=major, grid style={gray!20},
+      title={\small (a) 1000 iteraciones}, tick label style={font=\scriptsize}, label style={font=\small}]
+      \addplot[serie1, thick, mark=*, mark size=1.8pt] table[x=tenencia, y=optimos, col sep=comma, solo={iteraciones}{1000}] {\datos/totales.csv};
+    \end{axis}
+  \end{tikzpicture}
+  \hfill
+  \begin{tikzpicture}
+    \begin{axis}[width=0.48\textwidth, height=4.8cm, xlabel={Iteraciones}, xmode=log, log basis x=10,
+      xtick={50,100,200,500,1000,2000}, xticklabels={50,100,200,500,1000,2000},
+      ymin=0, ymax=32, ytick={0,10,20,30}, grid=major, grid style={gray!20},
+      title={\small (b) Según iteraciones}, tick label style={font=\scriptsize}, label style={font=\small},
+      legend style={font=\scriptsize, at={(0.97,0.03)}, anchor=south east}]
+      \addplot[serie1, thick, mark=*, mark size=1.8pt] table[x=iteraciones, y=optimos, col sep=comma, solo={tenencia}{10}] {\datos/totales.csv};
+      \addplot[serie2, thick, dashed, mark=square*, mark size=1.6pt] table[x=iteraciones, y=optimos, col sep=comma, solo={tenencia}{20}] {\datos/totales.csv};
+      \legend{$T = 10$, $T = 20$}
+    \end{axis}
+  \end{tikzpicture}
+
+  \vspace{0.3em}
+  \begin{itemize}
+    \item \textbf{Iteraciones:} con el paso de $\pm 1$ se necesitan cientos para llegar al óptimo; desde 500 no cambia nada
+    \item \textbf{Tenencia:} necesaria $T=0$ ($k=2$), $T\geq 10$ ($k=4$), $T \geq 20$ ($k=6$)
+    \item $T=20$ con 500 iteraciones: \textbf{30/30} con la mitad del trabajo de la base
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Resultados: convergencia en \texttt{imagen\_10\_k6}}
+  \pgfplotsset{conv/.style={width=0.48\textwidth, height=4.6cm, xmin=0, xmax=2000, ymin=1330, ymax=1345,
+    xlabel={Iteración}, tick label style={font=\scriptsize}, label style={font=\small}, grid=major, grid style={gray!20},
+    legend style={font=\scriptsize, at={(0.97,0.03)}, anchor=south east}}}
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[conv, ylabel={$f$}, title={\small (a) $T = 10$}]
+      \addplot[gray!60, thin, each nth point=2] table[x=iteracion, y=f_actual, col sep=comma] {\datos/traza_imagen_10_k6_T10.csv};
+      \addplot[serie1, thick] table[x=iteracion, y=f_mejor, col sep=comma] {\datos/traza_imagen_10_k6_T10.csv};
+      \addplot[black, dashed] coordinates {(0,1343.048) (2000,1343.048)};
+      \legend{actual, mejor, $f^*$}
+    \end{axis}
+  \end{tikzpicture}
+  \hfill
+  \begin{tikzpicture}
+    \begin{axis}[conv, title={\small (b) $T = 20$}]
+      \addplot[gray!60, thin, each nth point=2] table[x=iteracion, y=f_actual, col sep=comma] {\datos/traza_imagen_10_k6_T20.csv};
+      \addplot[serie1, thick] table[x=iteracion, y=f_mejor, col sep=comma] {\datos/traza_imagen_10_k6_T20.csv};
+      \addplot[black, dashed] coordinates {(0,1343.048) (2000,1343.048)};
+      \legend{actual, mejor, $f^*$}
+    \end{axis}
+  \end{tikzpicture}
+
+  \vspace{0.3em}
+  \begin{itemize}
+    \item Idénticas hasta la iteración 336 ($f = 1340{,}06$, óptimo local)
+    \item $T=10$: desde la iteración 559 la secuencia se repite cada 110 iteraciones $\Rightarrow$ \textbf{ciclo}
+    \item $T=20$: la lista más larga rompe el ciclo y llega al óptimo en la iteración 427
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Estado del arte: lo más cercano a este trabajo}
+  \begin{block}{Hammouche et al. (2010)~\cite{Hammouche2010Comparative}}
+    \small
+    \begin{columns}[T]
+      \begin{column}{0.5\textwidth}
+        \begin{itemize}
+          \item Mismo criterio (Otsu), $256 \times 256$ y 256 niveles
+          \item Compara 6 metaheurísticas, \textbf{incluido Tabú Search}
+        \end{itemize}
+      \end{column}
+      \begin{column}{0.5\textwidth}
+        \begin{itemize}
+          \item 6 imágenes naturales (Lena, Peppers, House\ldots), de 1 a 4 umbrales
+          \item Referencia: búsqueda exhaustiva
+        \end{itemize}
+      \end{column}
+    \end{columns}
+  \end{block}
+  \vspace{0.8em}
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{l l l}
+    \hline
+    Tabú Search & Hammouche et al. (2010) & \textbf{Este trabajo} \\
+    \hline
+    Solución inicial & aleatoria & \textbf{Greedy} \\
+    Vecindario & 20 vecinos al azar: $t_k \pm$ (0 a 7) & \textbf{completo: todos los $t_i \pm 1$} \\
+    Memoria tabú & 100 soluciones completas & \textbf{$k + T$ pares (umbral, valor)} \\
+    Aspiración & no (en su pseudocódigo) & \textbf{sí} \\
+    Iteraciones & 10\,000 & \textbf{1000} (base) \\
+    Ejecuciones & 50 (estocástico) & \textbf{1} (determinista) \\
+    \hline
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Comparación con el estado del arte y aportes}
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabular}{c l l l}
+    \hline
+    Umbrales & TS (Hammouche) & GA / PSO / DE (Hammouche) & \textbf{Greedy + TS (este trabajo)} \\
+    \hline
+    1 & óptimo & óptimo & --- \\
+    2 & 0,004--0,015\,\% (House: 53\,\%) & óptimo & \textbf{óptimo en 10/10} \\
+    3 & 0,04--0,05\,\% (House: 2,4\,\%) & óptimo & --- \\
+    4 & 0,02--0,04\,\% (House: 4,2\,\%) & DE $<0{,}001$\,\%; GA hasta 3\,\% & \textbf{óptimo en 10/10} \\
+    6 & --- & --- & \textbf{29/30}; \textbf{30/30} con $T \geq 20$ \\
+    \hline
+  \end{tabular}
+
+  {\scriptsize Brecha media respecto al óptimo. Hammouche: Lena, Peppers y House (sus Tablas 8 y 9); aquí: 10 imágenes MRI.}
+
+
+  \vspace{0.3em}
+  {\scriptsize Imágenes y entornos distintos: se comparan tendencias de calidad, no tiempos.}
+\end{frame}
+
+\begin{frame}{Conclusiones: dificultad del problema}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{¿Qué lo hace difícil?}
+      \begin{itemize}
+        \item \textbf{Tamaño:} $\binom{254}{k}$ crece como $O(L^k)$.
+        \item \textbf{Óptimos locales:} la función no es convexa y aparecen más al subir $k$ (caso \texttt{imagen\_10\_k6})
+        \item \textbf{Zonas planas:} niveles de gris sin píxeles no cambian $f$ y no orientan la búsqueda
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{¿Cuándo es más difícil?}
+      \begin{itemize}
+        \item Al aumentar $k$: error del Greedy de 0{,}46\,\% ($k=2$) a 3{,}97\,\% ($k=6$), y la tenencia necesaria sube de $0$ a $20$
+        \item Con más niveles $L$ (12--16 bits) o funciones no separables
+        \item El criterio no mide posición: mejor $f$ $\neq$ mejor segmentación clínica
+      \end{itemize}
+    \end{column}
+  \end{columns}
 \end{frame}
 
 \begin{frame}{Conclusiones}
-  % TODO
+  \small
+  \begin{columns}[T]
+    \begin{column}{0.52\textwidth}
+      \textbf{Resultados}
+      \begin{itemize}
+        \item Greedy: por sí solo no llega al óptimo (brecha hasta 5{,}5\,\%, crece con $k$), pero es un \textbf{buen punto de partida} para el Tabú
+        \item Greedy + TS: óptimo en \textbf{29/30} con la base y en \textbf{30/30} con $T \geq 20$
+        \item Cada parámetro cumple un rol: la \textbf{tenencia} explora, porque decide si se escapa de los ciclos; las \textbf{iteraciones} deben bastar para que el ajuste fino de $\pm 1$ se complete
+        \item La \textbf{tenencia necesaria crece con $k$}: $T = 10$ no basta con $k = 6$; $T = 20$ con 500 iteraciones resuelve las 30 instancias con la mitad de iteraciones que la base
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \textbf{Limitaciones}
+      \begin{itemize}
+        \item Con 256 niveles y $k \leq 6$, la programación dinámica es igual de rápida
+        \item La metaheurística sirve con más niveles ($O(kL^2)$) o funciones no separables
+        \item Mejor $f$ no asegura mejor segmentación clínica
+      \end{itemize}
+      \textbf{Trabajo futuro}
+      \begin{itemize}
+        \item Tenencia adaptativa / detección de ciclos
+        \item Término por estancamiento
+        \item Medir si la aspiración llega a activarse
+        \item Imágenes de 12--16 bits e información espacial
+      \end{itemize}
+    \end{column}
+  \end{columns}
 \end{frame}
 
 \begin{frame}[allowframebreaks]{Referencias}
-  \nocite{Otsu1979, Hammouche2010Comparative, Liao2001Fast}
+  \scriptsize
+  \nocite{Otsu1979, Hammouche2010Comparative, Liao2001Fast, Fisher1958Grouping, Luessi2009Framework, Cheng2017BrainTumor}
   \bibliographystyle{plain}
   \bibliography{Referencias}
+\end{frame}
+
+
+\appendix
+
+\begin{frame}[fragile]{Anexo: código de la función de evaluación}
+  \textbf{Problema:} evaluar $f$ directamente cuesta $O(256)$, y la búsqueda evalúa miles de soluciones.
+
+  \textbf{Solución:} sumas acumuladas \texttt{acumP}, \texttt{acumGP} calculadas una vez~\cite{Liao2001Fast} $\Rightarrow$ cada clase es una resta de prefijos.
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+\begin{minted}[highlightlines={5-6,9}]{cpp}
+double fTerm(const TablaOtsu &tabla, int a, int b) {
+  auto acum = [](const auto &v, int g) {
+    return g < 0 ? 0.0 : v[std::min(g, 255)];
+  };
+  const double w_j  = acum(tabla.acumP,  b - 1) - acum(tabla.acumP,  a - 1);
+  const double GP_j = acum(tabla.acumGP, b - 1) - acum(tabla.acumGP, a - 1);
+  if (w_j <= 0)
+    return 0;            // clase vacia aporta 0
+  const double dif = GP_j / w_j - tabla.muT;
+  return w_j * dif * dif;
+}
+\end{minted}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{itemize}
+        \item $\varphi(a,b)$ en $O(1)$; $f(\mathbf{t}) = \sum_j \varphi(t_j, t_{j+1})$ en $O(k)$
+        \item Misma función para Greedy, Tabú y programación dinámica $\Rightarrow$ resultados comparables
+        \item Verificada contra una implementación directa
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Anexo: código de solución inicial (Greedy)}
+  \begin{columns}[T]
+    \begin{column}{0.58\textwidth}
+\begin{minted}[highlightlines={5,7-8,14}]{cpp}
+void greedy(std::vector<int> &umbrales, ...) {
+  int size = umbrales.size();
+  if (size >= k + 1) return;
+  int cotainf = umbrales.back() + 1,
+      cota_sup = 254 - k + size;
+  for (int um = cotainf; um <= cota_sup; um++) {
+    double aporte = fTerm(tabla, umbrales.back(), um);
+    aporte += fTerm(tabla, um, 256); // masa restante
+    if (aporte > max) { max = aporte; candidatos = {um}; }
+    else if (aporte == max) candidatos.push_back(um);
+  }
+  // desempate al azar con la semilla
+  umbrales.push_back(candidatos[dist(gen)]);
+  greedy(umbrales, ...);
+}
+\end{minted}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{itemize}
+        \item Parte con un umbral artificial $0$ que se retira al final
+        \item \textbf{Aporte de $u$:} clase que se cierra $+$ toda la masa restante como una clase abierta
+        \item Costo total $O(kL)$, $\approx 4\ \mu$s por instancia
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Anexo: código de Tabú Search}
+  \begin{columns}[T]
+    \begin{column}{0.6\textwidth}
+\begin{minted}[highlightlines={3-4,6-7,11-14,20-21}]{cpp}
+std::vector<int> tabusearch(inicial, tabla, parametros, traza) {
+  ...
+  std::deque<std::tuple<int,int>> tabu;      // (indice, valor)
+  for (i < size) tabu.push_back({i, inicial[i]});
+
+  for (int it = 0; it < parametros.iteraciones; it++) {
+    if (T > 0) T -= 1; else tabu.pop_front(); // cola de k + T pares
+    auto vecinos = generarVecinos(actual, size);
+    for (auto &vecino : vecinos) {
+      double fvecino = funObjMod(actual, vecino, tabla);
+      ...
+      auto it = std::find(tabu.begin(), tabu.end(), vecino);
+      if (it == tabu.end() || fvecino > fmax) {   // no tabu o aspiracion
+        fcandidato = fvecino; candidato = vecino;
+      }
+    }
+    if (fcandidato < 0) candidato = local;   // todos tabu: el mejor
+    actual[idx] = val;  tabu.push_back(candidato);
+    if (fcandidato > fmax) { fmax = fcandidato; mejor = actual; }
+  }
+  return mejor;       // la mejor observada, no la ultima
+}
+\end{minted}
+    \end{column}
+    \begin{column}{0.4\textwidth}
+      \begin{itemize}
+        \item \textbf{Lista tabú:} cola FIFO de pares $(i, v)$, tamaño $k + T$
+        \item \textbf{Selección:} mejor vecino admisible, aunque empeore
+        \item \textbf{Aspiración:} un tabú entra si supera el mejor global
+        \item \textbf{Término:} 1000 iteraciones
+        \item Costo por iteración: $O(k(k+T))$
+      \end{itemize}
+    \end{column}
+  \end{columns}
 \end{frame}
 
 \end{document}
