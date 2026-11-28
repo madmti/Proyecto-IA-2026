@@ -31,12 +31,15 @@ TEX_AUX = aux log bbl blg out toc nav snm vrb lof lot fls fdb_latexmk synctex.gz
 ENTREGA = PeñalozaM202373037
 ENTREGA_DIR = build/$(ENTREGA)
 INFORME_DIR = $(TEX_DIR)/2-implementacion
+# Presentacion final: solo las diapositivas, en build/final/ para no pisar el zip de la entrega 2.
+PRESENTACION_DIR = $(TEX_DIR)/3-final
+FINAL_DIR = build/final
 CODIGO = Makefile README.md .clang-format src scripts
 
 PREPROCESADO_STAMP := $(DATA_PREPROCESADO)/.generado
 IMAGENES_ORIGINALES := $(wildcard $(DATA_ORIGINAL)/*.jpg $(DATA_ORIGINAL)/*.jpeg)
 
-.PHONY: all programas preprocesado run run-exhaustiva run-compare experimentos figuras entrega entrega-only clean clean-datos distclean help \
+.PHONY: all programas preprocesado run run-exhaustiva run-compare experimentos figuras entrega entrega-only entrega-final clean clean-datos distclean help \
 	pdf pdf-estado-del-arte pdf-avance pdf-implementacion pdf-final clean-tex distclean-tex
 .SECONDEXPANSION:
 .SECONDARY: $(PROGRAMAS_OBJ)
@@ -93,6 +96,17 @@ entrega-only:
 	$(RM) -r $(ENTREGA_DIR)
 	@echo "[i] $(ENTREGA).zip listo"
 
+# Presentacion final: recompila las diapositivas y las empaqueta; no ejecuta algoritmos.
+entrega-final:
+	$(RM) $(PRESENTACION_DIR)/main.pdf
+	@$(MAKE) --no-print-directory pdf-final clean-tex
+	$(RM) -r $(FINAL_DIR)
+	mkdir -p $(FINAL_DIR)/$(ENTREGA)
+	cp $(PRESENTACION_DIR)/main.pdf $(FINAL_DIR)/$(ENTREGA)/presentacion.pdf
+	cd $(FINAL_DIR) && zip -qr $(ENTREGA).zip $(ENTREGA)
+	$(RM) -r $(FINAL_DIR)/$(ENTREGA)
+	@echo "[i] $(FINAL_DIR)/$(ENTREGA).zip listo"
+
 # Informes y presentaciones (pdflatex + bibtex), una carpeta por entrega.
 pdf: $(TEX_PDFS)
 pdf-estado-del-arte: $(TEX_DIR)/0-estado-del-arte/main.pdf
@@ -128,6 +142,7 @@ help:
 	@echo "make figuras        Imagenes segmentadas para el informe"
 	@echo "make entrega        Pipeline completo + zip con informe/ y codigo/"
 	@echo "make entrega-only   Solo informe + zip, sin ejecutar algoritmos"
+	@echo "make entrega-final  Zip con las diapositivas de la presentacion final (build/final/)"
 	@echo "make clean          Elimina lo compilado"
 	@echo "make clean-datos    Elimina las instancias generadas"
 	@echo "make distclean      clean + clean-datos"
