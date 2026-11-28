@@ -488,6 +488,7 @@ std::vector<int> umbrales;
 \end{frame}
 
 \begin{frame}{Conclusiones: dificultad del problema}
+  \small
   \begin{columns}[T]
     \begin{column}{0.5\textwidth}
       \textbf{¿Qué lo hace difícil?}
@@ -500,12 +501,26 @@ std::vector<int> umbrales;
     \begin{column}{0.5\textwidth}
       \textbf{¿Cuándo es más difícil?}
       \begin{itemize}
-        \item Al aumentar $k$: error del Greedy de 0{,}46\,\% ($k=2$) a 3{,}97\,\% ($k=6$), y la tenencia necesaria sube de $0$ a $20$
-        \item Con más niveles $L$ (12--16 bits) o funciones no separables
+        \item Al aumentar $k$: error del Greedy de 0{,}46\,\% ($k=2$) a 3{,}97\,\% ($k=6$)
         \item El criterio no mide posición: mejor $f$ $\neq$ mejor segmentación clínica
       \end{itemize}
     \end{column}
   \end{columns}
+
+  \vspace{0.4em}
+  \centering
+  {\small Segmentaciones de \texttt{imagen\_10}}\\[0.2em]
+  \setlength{\tabcolsep}{2pt}
+  \begin{tabular}{cccc}
+    \includegraphics[width=0.17\textwidth]{\figs/imagen_10_original.jpg} &
+    \includegraphics[width=0.17\textwidth]{\figs/imagen_10_k2.png} &
+    \includegraphics[width=0.17\textwidth]{\figs/imagen_10_k6.png} &
+    \includegraphics[width=0.17\textwidth]{\figs/imagen_10_k6_optimo.png} \\
+    \parbox[t]{0.17\textwidth}{\centering\scriptsize Original} &
+    \parbox[t]{0.17\textwidth}{\centering\scriptsize $k=2$: tumor y cráneo en la misma clase} &
+    \parbox[t]{0.17\textwidth}{\centering\scriptsize $k=6$, TS\\ (brecha 0{,}22\,\%)} &
+    \parbox[t]{0.17\textwidth}{\centering\scriptsize $k=6$, óptimo}
+  \end{tabular}
 \end{frame}
 
 \begin{frame}{Conclusiones}
@@ -518,21 +533,21 @@ std::vector<int> umbrales;
         \item Greedy + TS: óptimo en \textbf{29/30} con la base y en \textbf{30/30} con $T \geq 20$
         \item Cada parámetro cumple un rol: la \textbf{tenencia} explora, porque decide si se escapa de los ciclos; las \textbf{iteraciones} deben bastar para que el ajuste fino de $\pm 1$ se complete
         \item La \textbf{tenencia necesaria crece con $k$}: $T = 10$ no basta con $k = 6$; $T = 20$ con 500 iteraciones resuelve las 30 instancias con la mitad de iteraciones que la base
+        \item \textbf{El diseño pesa tanto como la metaheurística}: este TS llega al óptimo donde el TS de la literatura no
       \end{itemize}
     \end{column}
     \begin{column}{0.48\textwidth}
       \textbf{Limitaciones}
       \begin{itemize}
         \item Con 256 niveles y $k \leq 6$, la programación dinámica es igual de rápida
-        \item La metaheurística sirve con más niveles ($O(kL^2)$) o funciones no separables
-        \item Mejor $f$ no asegura mejor segmentación clínica
+        \item Con más niveles o funciones no separables gana la metaheurística: la programación dinámica crece como $O(kL^2)$ y exige separabilidad; el costo por iteración del TS no depende de $L$
       \end{itemize}
       \textbf{Trabajo futuro}
       \begin{itemize}
         \item Tenencia adaptativa / detección de ciclos
-        \item Término por estancamiento
+        \item Movimientos de tamaño variable o término por estancamiento
         \item Medir si la aspiración llega a activarse
-        \item Imágenes de 12--16 bits e información espacial
+        \item Más umbrales, imágenes de 12--16 bits e información espacial
       \end{itemize}
     \end{column}
   \end{columns}
